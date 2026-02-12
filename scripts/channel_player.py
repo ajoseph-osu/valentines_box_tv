@@ -78,6 +78,9 @@ def launch_mpv(sock_path: Path) -> subprocess.Popen:
         "--fullscreen",
         "--no-terminal",
         "--really-quiet",
+        "--input-terminal=no",
+        "--input-default-bindings=no",
+        "--input-vo-keyboard=no",
         "--loop-file=inf",
         "--input-ipc-server=" + str(sock_path),
     ]
@@ -239,6 +242,11 @@ def run(stdscr, args) -> int:
     finally:
         stop_event.set()
         try:
+            if sock_path.exists():
+                try:
+                    send_mpv_command(sock_path, ["quit"])
+                except Exception:
+                    pass
             mpv_proc.terminate()
         except Exception:
             pass
