@@ -70,7 +70,7 @@ def send_mpv_command(sock_path: Path, command: List) -> None:
         client.sendall(payload)
 
 
-def launch_mpv(sock_path: Path) -> subprocess.Popen:
+def launch_mpv(sock_path: Path, loop_playlist: bool) -> subprocess.Popen:
     cmd = [
         "mpv",
         "--idle=yes",
@@ -82,6 +82,7 @@ def launch_mpv(sock_path: Path) -> subprocess.Popen:
         "--input-default-bindings=no",
         "--input-vo-keyboard=no",
         "--loop-file=inf",
+        "--loop-playlist=inf" if loop_playlist else "--loop-playlist=no",
         "--input-ipc-server=" + str(sock_path),
     ]
     return subprocess.Popen(cmd)
@@ -158,7 +159,8 @@ def run(stdscr, args) -> int:
     if sock_path.exists():
         sock_path.unlink()
 
-    mpv_proc = launch_mpv(sock_path)
+    playlist_mode = args.mode == "playlist"
+    mpv_proc = launch_mpv(sock_path, loop_playlist=playlist_mode)
     try:
         if not wait_for_socket(sock_path):
             print("mpv IPC socket did not appear. Is mpv installed?")
@@ -173,24 +175,30 @@ def run(stdscr, args) -> int:
                 return None
             return channels[state.current_index].path
 
-        play_file(sock_path, channels[state.current_index].path)
+        if playlist_mode:
+            play_file(sock_path, channels[0].path)
+            for channel in channels[1:]:
+                send_mpv_command(sock_path, ["loadfile", str(channel.path), "append"])
+        else:
+            play_file(sock_path, channels[state.current_index].path)
 
-        static_thread = threading.Thread(
-            target=random_static_worker,
-            args=(
-                sock_path,
-                static_path,
-                current_channel_path,
-                state,
-                lock,
-                stop_event,
-                args.random_min,
-                args.random_max,
-                args.static_duration,
-            ),
-            daemon=True,
-        )
-        static_thread.start()
+        if not playlist_mode:
+            static_thread = threading.Thread(
+                target=random_static_worker,
+                args=(
+                    sock_path,
+                    static_path,
+                    current_channel_path,
+                    state,
+                    lock,
+                    stop_event,
+                    args.random_min,
+                    args.random_max,
+                    args.static_duration,
+                ),
+                daemon=True,
+            )
+            static_thread.start()
 
         curses.curs_set(0)
         stdscr.nodelay(True)
@@ -205,6 +213,8 @@ def run(stdscr, args) -> int:
             if key in (ord("q"), ord("Q")):
                 break
             if key in (ord("s"), ord("S")):
+                if playlist_mode:
+                    continue
                 with lock:
                     state.sticky_static = not state.sticky_static
                 if state.sticky_static and static_path and static_path.exists():
@@ -213,10 +223,19 @@ def run(stdscr, args) -> int:
                     play_file(sock_path, channels[state.current_index].path)
                 continue
 
-            if key == curses.KEY_LEFT:
+            if playlist_mode:
+                if key in (ord("z"), ord("Z")):
+                    send_mpv_command(sock_path, ["playlist-prev", "weak"])
+                elif key in (ord("x"), ord("X")):
+                    send_mpv_command(sock_path, ["playlist-next", "weak"])
+                else:
+                    continue
+                continue
+
+            if key in (ord("z"), ord("Z"), curses.KEY_LEFT):
                 # Channel up
                 state.current_index = (state.current_index + 1) % len(channels)
-            elif key == curses.KEY_RIGHT:
+            elif key in (ord("x"), ord("X"), curses.KEY_RIGHT):
                 # Channel down
                 state.current_index = (state.current_index - 1) % len(channels)
             else:
@@ -288,6 +307,12 @@ def parse_args() -> argparse.Namespace:
         "--ipc-socket",
         default="/tmp/valentines_tv_mpv.sock",
         help="mpv IPC socket path",
+    )
+    parser.add_argument(
+        "--mode",
+        choices=["channels", "playlist"],
+        default="playlist",
+        help="Playback mode: channels (static + random noise) or playlist",
     )
     return parser.parse_args()
 

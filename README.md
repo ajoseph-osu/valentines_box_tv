@@ -35,15 +35,18 @@ python3 scripts/channel_player.py
 
 ## Key controls
 
-- **Left Arrow**: channel up
-- **Right Arrow**: channel down
-- **S**: toggle “sticky static” (static stays until pressed again)
+- **Z**: previous clip / channel up
+- **X**: next clip / channel down
+- **Left Arrow**: channel up (channels mode only)
+- **Right Arrow**: channel down (channels mode only)
+- **S**: toggle “sticky static” (channels mode only)
 - **Q**: quit
 
 ## Notes
 
 - Recommended format: H.264 MP4, 720p.
 - If static clip is missing, the player will switch channels without the static transition.
+- Default playback mode is playlist (plays all clips in order and loops the collection).
 
 ## Convert iPhone videos on the Pi
 
